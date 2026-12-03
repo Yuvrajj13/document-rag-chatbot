@@ -1,3 +1,4 @@
+import uuid
 import streamlit as st
 from rag import load_and_chunk_pdf, build_vectorstore, retrieve, generate_answer
 
@@ -12,6 +13,8 @@ if "collection" not in st.session_state:
     st.session_state.collection = None
 if "current_file" not in st.session_state:
     st.session_state.current_file = None
+if "session_id" not in st.session_state:
+    st.session_state.session_id = uuid.uuid4().hex
 
 # Sidebar for PDF Upload
 with st.sidebar:
@@ -21,18 +24,28 @@ with st.sidebar:
     if uploaded_file is not None:
         # Check if it's a new file
         if st.session_state.current_file != uploaded_file.name:
-            st.session_state.current_file = uploaded_file.name
-            # Reset chat history
-            st.session_state.messages = []
-            
             with st.spinner("Processing PDF and building vector store..."):
                 file_bytes = uploaded_file.read()
                 chunks = load_and_chunk_pdf(file_bytes)
-                collection = build_vectorstore(chunks)
-                st.session_state.collection = collection
-                
-                st.success(f"Successfully processed PDF! Created {len(chunks)} chunks.")
 
+                if not chunks:
+                    # Scanned / image-only PDF: nothing to index
+                    st.session_state.current_file = None
+                    st.session_state.collection = None
+                    st.session_state.messages = []
+                    st.error("No text found. This looks like a scanned PDF.")
+                else:
+                    st.session_state.current_file = uploaded_file.name
+                    # Reset chat history
+                    st.session_state.messages = []
+                    collection = build_vectorstore(
+                        chunks,
+                        collection_name=f"rag_{st.session_state.session_id}",
+                    )
+                    st.session_state.collection = collection
+
+                    st.success(f"Successfully processed PDF! Created {len(chunks)} chunks.")
+                    
 # Main Chat Interface
 
 # Display chat messages from history
